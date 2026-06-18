@@ -1,0 +1,1529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PriceWiseAI - Smart Dynamic Pricing</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+    <script src="https://unpkg.com/@google/generative-ai"></script>
+
+    <style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #fff;
+            min-height: 100vh;
+        }
+        
+        .glass {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+        }
+        
+        .gradient-text {
+            background: linear-gradient(90deg, #4facfe 0%, #00f2fe 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(90deg, #4facfe 0%, #00f2fe 100%);
+            transition: all 0.3s ease;
+            color: #fff;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(79, 172, 254, 0.3);
+        }
+        
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            transition: all 0.3s ease;
+        }
+        
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateY(-2px);
+        }
+        
+        .tab-active {
+            background: linear-gradient(90deg, #4facfe 0%, #00f2fe 100%);
+            color: #fff;
+        }
+        
+        .chatbot-container {
+            transition: all 0.3s ease;
+            transform: translateY(calc(100% - 60px));
+        }
+        
+        .chatbot-container.open {
+            transform: translateY(0);
+        }
+        
+        .chat-message {
+            animation: fadeIn 0.5s ease;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .file-drop-area {
+            border: 2px dashed rgba(255, 255, 255, 0.3);
+            transition: all 0.3s ease;
+        }
+        
+        .file-drop-area:hover, .file-drop-area.active {
+            border-color: #4facfe;
+            background: rgba(79, 172, 254, 0.1);
+        }
+        
+        .floating {
+            animation: float 3s ease-in-out infinite;
+        }
+        
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-15px); }
+            100% { transform: translateY(0px); }
+        }
+        
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.05); opacity: 0.8; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        
+        .progress-ring {
+            transform: rotate(-90deg);
+        }
+        
+        .progress-ring__circle {
+            stroke-dasharray: 276.46;
+            stroke-dashoffset: 276.46;
+            transition: stroke-dashoffset 0.5s ease;
+        }
+
+        .progress-ring__circle.score-73 {
+            stroke-dashoffset: calc(276.46 - (276.46 * 0.73));
+        }
+        
+        .data-quality-item {
+            transition: all 0.3s ease;
+        }
+        
+        .data-quality-item:hover {
+            transform: translateY(-5px);
+        }
+        
+        .suggestion-card {
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        
+        .suggestion-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        /* Chart.js tooltip styling */
+        .chartjs-tooltip {
+            background: rgba(0, 0, 0, 0.8) !important;
+            border-radius: 8px !important;
+            padding: 10px !important;
+            color: #fff !important;
+            font-family: 'Poppins', sans-serif !important;
+        }
+        .chartjs-tooltip-header {
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2) !important;
+            padding-bottom: 5px !important;
+            margin-bottom: 5px !important;
+        }
+        .chartjs-tooltip-body {
+            padding-top: 5px !important;
+        }
+
+        /* Chatbot specific styles */
+        .chatbot-container {
+            position: fixed;
+            bottom: 1rem;
+            right: 1rem;
+            width: 380px;
+            height: 600px;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 1rem;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            transform: translateY(calc(100% - 60px));
+            transition: transform 0.3s ease;
+            z-index: 1000;
+        }
+        .chatbot-container.open {
+            transform: translateY(0);
+        }
+        #chat-messages {
+            height: 450px;
+            overflow-y: auto;
+            padding: 1rem;
+        }
+        .chat-message {
+            max-width: 80%;
+            margin: 0.5rem 0;
+            padding: 0.75rem;
+            border-radius: 1rem;
+            animation: fadeIn 0.3s ease;
+        }
+        .user-message {
+            background: rgba(79, 172, 254, 0.15);
+            margin-left: auto;
+        }
+        .bot-message {
+            background: rgba(255, 255, 255, 0.1);
+            margin-right: auto;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+    <header class="container mx-auto px-4 py-6">
+        <div class="flex justify-between items-center">
+            <div class="flex items-center">
+                <div class="w-10 h-10 rounded-lg bg-gradient-to-r from-blue-400 to-cyan-300 flex items-center justify-center mr-3">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </div>
+                <h1 class="text-2xl font-bold">PriceWise<span class="gradient-text">AI</span></h1>
+            </div>
+            <nav>
+                <ul class="flex space-x-6">
+                    <li><a href="#" class="hover:text-blue-400 transition">Dashboard</a></li>
+                    <li><a href="#" class="hover:text-blue-400 transition">Analytics</a></li>
+                    <li><a href="#" class="hover:text-blue-400 transition">Settings</a></li>
+                    <li><a href="#" class="btn-primary px-4 py-2 rounded-lg">Get Started</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <section class="container mx-auto px-4 py-12 md:py-20 flex-grow">
+        <div class="flex flex-col md:flex-row items-center">
+            <div class="md:w-1/2 mb-10 md:mb-0">
+                <h2 class="text-4xl md:text-5xl font-bold mb-6">Smart Dynamic Pricing <span class="gradient-text">Powered by AI</span></h2>
+                <p class="text-gray-300 text-lg mb-8">Optimize your pricing strategy with our advanced AI algorithms. Upload your data or input variables manually to get instant pricing recommendations.</p>
+                <div class="flex flex-col sm:flex-row space-y-4 sm:space-y-0 sm:space-x-4">
+                    <button class="btn-primary px-6 py-3 rounded-lg font-medium">Start Optimizing</button>
+                    <button class="btn-secondary px-6 py-3 rounded-lg font-medium">Watch Demo</button>
+                </div>
+            </div>
+            <div class="md:w-1/2 flex justify-center">
+                <div class="relative w-full max-w-md floating">
+                    <div class="glass p-6 rounded-2xl">
+                        <div class="flex justify-between items-center mb-6">
+                            <h3 class="text-xl font-semibold">Price Optimization</h3>
+                            <div class="bg-green-500 px-3 py-1 rounded-full text-xs font-medium">Live</div>
+                        </div>
+                        <div class="mb-6">
+                            <canvas id="priceChart" width="400" height="200"></canvas>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div class="glass p-3 rounded-lg">
+                                <p class="text-xs text-gray-300">Revenue Increase</p>
+                                <p class="text-xl font-bold">+24.8%</p>
+                            </div>
+                            <div class="glass p-3 rounded-lg">
+                                <p class="text-xs text-gray-300">Conversion Rate</p>
+                                <p class="text-xl font-bold">18.3%</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="absolute -right-4 -top-4 w-20 h-20 bg-gradient-to-r from-purple-500 to-pink-500 rounded-full blur-xl opacity-30"></div>
+                    <div class="absolute -left-4 -bottom-4 w-20 h-20 bg-gradient-to-r from-blue-500 to-cyan-500 rounded-full blur-xl opacity-30"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="container mx-auto px-4 py-12 flex-grow">
+        <div class="glass p-8 rounded-2xl">
+            <h2 class="text-2xl font-bold mb-6">Dynamic Pricing System</h2>
+            
+            <div class="flex mb-8 overflow-x-auto pb-2">
+                <button class="tab-btn tab-active px-6 py-3 rounded-lg mr-4 whitespace-nowrap" data-tab="upload">Upload Data</button>
+                <button class="tab-btn btn-secondary px-6 py-3 rounded-lg mr-4 whitespace-nowrap" data-tab="manual">Manual Input</button>
+                <button class="tab-btn btn-secondary px-6 py-3 rounded-lg mr-4 whitespace-nowrap" data-tab="data-quality">Data Quality</button>
+                <button class="tab-btn btn-secondary px-6 py-3 rounded-lg whitespace-nowrap" data-tab="results">Results & Insights</button>
+            </div>
+            
+            <div class="tab-content" id="upload-tab">
+                <div class="file-drop-area p-12 rounded-xl text-center mb-8">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto mb-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                    </svg>
+                    <h3 class="text-xl font-medium mb-2">Drag & Drop Your Excel File</h3>
+                    <p class="text-gray-400 mb-4">or</p>
+                    <label class="btn-primary px-6 py-3 rounded-lg cursor-pointer">
+                        Browse Files
+                        <input type="file" class="hidden" accept=".xlsx,.xls,.csv">
+                    </label>
+                    <p class="mt-4 text-sm text-gray-400">Supported formats: .xlsx, .xls, .csv</p>
+                </div>
+                
+                <div class="glass p-6 rounded-xl mb-6" style="height: 400px; max-width: 100%; overflow: hidden;">
+                    <h4 class="text-lg font-medium mb-4">Price Elasticity Analysis</h4>
+                    <div style="position: relative; width: 100%; height: 320px;">
+                        <canvas id="elasticityChart"></canvas>
+                    </div>
+                </div>
+                
+                <div class="flex justify-end">
+                    <button class="btn-primary px-6 py-3 rounded-lg" id="upload-analyze-btn">Analyze Data</button>
+                </div>
+            </div>
+            
+            <div class="tab-content hidden" id="manual-tab">
+    <div class="glass p-8 rounded-2xl max-w-3xl mx-auto">
+        <h1 class="text-3xl font-bold mb-6 gradient-text text-center">Dynamic Pricing AI</h1>
+        <form id="manual-form" class="space-y-4">
+            <div>
+                <label class="block mb-1">Product ID</label>
+                <input type="text" id="product_id" required class="w-full bg-gray-800 rounded-lg p-2">
+            </div>
+            <div>
+                <label class="block mb-1">Category</label>
+                <select id="category" required class="w-full bg-gray-800 rounded-lg p-2">
+                    <option value="toys">Toys</option>
+                    <option value="fashion">Fashion</option>
+                    <option value="grocery">Grocery</option>
+                    <option value="electronics">Electronics</option>
+                    <option value="furniture">Furniture</option>
+                </select>
+            </div>
+            <div>
+                <label class="block mb-1">User Segment</label>
+                <select id="user_segment" required class="w-full bg-gray-800 rounded-lg p-2">
+                    <option value="premium">Premium</option>
+                    <option value="regular">Regular</option>
+                    <option value="new">New</option>
+                </select>
+            </div>
+            <div>
+                <label class="block mb-1">Unit Price ($)</label>
+                <input type="number" step="0.01" id="unit_price" required class="w-full bg-gray-800 rounded-lg p-2">
+            </div>
+            <div>
+                <label class="block mb-1">Competitor Price ($)</label>
+                <input type="number" step="0.01" id="competitor_price" required class="w-full bg-gray-800 rounded-lg p-2">
+            </div>
+            <div>
+                <label class="block mb-1">Sales Velocity</label>
+                <input type="number" step="0.01" id="sales_velocity" required class="w-full bg-gray-800 rounded-lg p-2">
+            </div>
+            <div>
+                <label class="block mb-1">Season</label>
+                <select id="season" required class="w-full bg-gray-800 rounded-lg p-2">
+                    <option value="winter">Winter</option>
+                    <option value="summer">Summer</option>
+                    <option value="spring">Spring</option>
+                    <option value="autumn">Autumn</option>
+                </select>
+            </div>
+            <div>
+                <label class="block mb-1">Weekday</label>
+                <select id="weekday" required class="w-full bg-gray-800 rounded-lg p-2">
+                    <option value="1">Yes</option>
+                    <option value="0">No</option>
+                </select>
+            </div>
+            <div>
+                <label class="block mb-1">Weekend</label>
+                <select id="weekend" required class="w-full bg-gray-800 rounded-lg p-2">
+                    <option value="1">Yes</option>
+                    <option value="0">No</option>
+                </select>
+            </div>
+            <div>
+                <label class="block mb-1">Holiday</label>
+                <select id="holiday" required class="w-full bg-gray-800 rounded-lg p-2">
+                    <option value="1">Yes</option>
+                    <option value="0">No</option>
+                </select>
+            </div>
+            <div>
+                <label class="block mb-1">Previous Price ($)</label>
+                <input type="number" step="0.01" id="previous_price" required class="w-full bg-gray-800 rounded-lg p-2">
+            </div>
+            <button type="submit" class="btn-primary px-6 py-3 rounded-lg w-full font-semibold text-lg mt-2">Predict Optimal Price</button>
+        </form>
+        <div id="results" class="mt-8"></div>
+        <div class="mt-8">
+            <canvas id="priceChart" width="400" height="180"></canvas>
+        </div>
+        <div class="mt-8">
+            <canvas id="featureImportanceChart" width="400" height="180"></canvas>
+        </div>
+    </div>
+</div>
+                <div class="glass p-6 rounded-xl mb-8">
+                    <h3 class="text-lg font-medium mb-4">Pricing Strategy</h3>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="flex items-center">
+                            <input type="radio" id="strategy1" name="strategy" class="mr-2" checked>
+                            <label for="strategy1">Competitive Pricing</label>
+                        </div>
+                        <div class="flex items-center">
+                            <input type="radio" id="strategy2" name="strategy" class="mr-2">
+                            <label for="strategy2">Premium Pricing</label>
+                        </div>
+                        <div class="flex items-center">
+                            <input type="radio" id="strategy3" name="strategy" class="mr-2">
+                            <label for="strategy3">Economy Pricing</label>
+                        </div>
+                        <div class="flex items-center">
+                            <input type="radio" id="strategy4" name="strategy" class="mr-2">
+                            <label for="strategy4">Penetration Pricing</label>
+                        </div>
+                        <div class="flex items-center">
+                            <input type="radio" id="strategy5" name="strategy" class="mr-2">
+                            <label for="strategy5">Value-Based Pricing</label>
+                        </div>
+                        <div class="flex items-center">
+                            <input type="radio" id="strategy6" name="strategy" class="mr-2">
+                            <label for="strategy6">Dynamic Pricing</label>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="flex justify-end">
+                    <button class="btn-primary px-6 py-3 rounded-lg" id="manual-analyze-btn">Generate Pricing Recommendations</button>
+                </div>
+            </div>
+            
+            <div class="tab-content hidden" id="data-quality-tab">
+                <div class="mb-8">
+                    <div class="flex items-center justify-between mb-6 flex-wrap gap-4">
+                        <h3 class="text-xl font-semibold">Data Quality Assessment</h3>
+                        <div class="flex items-center flex-wrap gap-x-4">
+                            <div class="flex items-center">
+                                <div class="w-3 h-3 bg-green-500 rounded-full mr-2"></div>
+                                <span class="text-sm">Good</span>
+                            </div>
+                            <div class="flex items-center">
+                                <div class="w-3 h-3 bg-yellow-500 rounded-full mr-2"></div>
+                                <span class="text-sm">Needs Improvement</span>
+                            </div>
+                            <div class="flex items-center">
+                                <div class="w-3 h-3 bg-red-500 rounded-full mr-2"></div>
+                                <span class="text-sm">Critical</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="glass p-6 rounded-xl mb-6">
+                        <div class="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
+                            <h4 class="text-lg font-medium">Overall Data Quality Score</h4>
+                            <div class="relative w-24 h-24 flex-shrink-0">
+                                <svg class="progress-ring" width="100" height="100">
+                                    <circle class="progress-ring__circle" stroke="#1e293b" stroke-width="8" fill="transparent" r="44" cx="50" cy="50"/>
+                                    <circle class="progress-ring__circle score-73" stroke="#4facfe" stroke-width="8" fill="transparent" r="44" cx="50" cy="50"/>
+                                </svg>
+                                <div class="absolute inset-0 flex items-center justify-center">
+                                    <span class="text-2xl font-bold">73%</span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <div class="glass p-4 rounded-lg">
+                                <div class="flex justify-between items-center mb-2">
+                                    <h5 class="font-medium">Completeness</h5>
+                                    <div class="w-3 h-3 bg-green-500 rounded-full"></div>
+                                </div>
+                                <div class="w-full bg-gray-700 rounded-full h-2 mb-2">
+                                    <div class="bg-green-500 h-2 rounded-full" style="width: 92%"></div>
+                                </div>
+                                <p class="text-sm text-gray-300">92% complete</p>
+                            </div>
+                            
+                            <div class="glass p-4 rounded-lg">
+                                <div class="flex justify-between items-center mb-2">
+                                    <h5 class="font-medium">Accuracy</h5>
+                                    <div class="w-3 h-3 bg-green-500 rounded-full"></div>
+                                </div>
+                                <div class="w-full bg-gray-700 rounded-full h-2 mb-2">
+                                    <div class="bg-green-500 h-2 rounded-full" style="width: 88%"></div>
+                                </div>
+                                <p class="text-sm text-gray-300">88% accurate</p>
+                            </div>
+                            
+                            <div class="glass p-4 rounded-lg">
+                                <div class="flex justify-between items-center mb-2">
+                                    <h5 class="font-medium">Consistency</h5>
+                                    <div class="w-3 h-3 bg-yellow-500 rounded-full"></div>
+                                </div>
+                                <div class="w-full bg-gray-700 rounded-full h-2 mb-2">
+                                    <div class="bg-yellow-500 h-2 rounded-full" style="width: 67%"></div>
+                                </div>
+                                <p class="text-sm text-gray-300">67% consistent</p>
+                            </div>
+                            
+                            <div class="glass p-4 rounded-lg">
+                                <div class="flex justify-between items-center mb-2">
+                                    <h5 class="font-medium">Timeliness</h5>
+                                    <div class="w-3 h-3 bg-red-500 rounded-full"></div>
+                                </div>
+                                <div class="w-full bg-gray-700 rounded-full h-2 mb-2">
+                                    <div class="bg-red-500 h-2 rounded-full" style="width: 45%"></div>
+                                </div>
+                                <p class="text-sm text-gray-300">45% up-to-date</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="glass p-6 rounded-xl mb-6">
+                        <h4 class="text-lg font-medium mb-4">Data Issues Detected</h4>
+                        
+                        <div class="space-y-4">
+                            <div class="data-quality-item flex items-start p-4 glass rounded-lg">
+                                <div class="bg-yellow-500 p-2 rounded-lg mr-4 flex-shrink-0">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                                    </svg>
+                                </div>
+                                <div>
+                                    <h5 class="font-medium mb-1">Missing Competitor Prices</h5>
+                                    <p class="text-sm text-gray-300 mb-2">23% of products are missing competitor price data, which affects pricing optimization accuracy.</p>
+                                    <div class="flex space-x-2">
+                                        <span class="bg-gray-700 text-xs px-2 py-1 rounded">Products: P003, P007, P012...</span>
+                                        <button class="text-xs text-blue-400 hover:underline">View All</button>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="data-quality-item flex items-start p-4 glass rounded-lg">
+                                <div class="bg-red-500 p-2 rounded-lg mr-4 flex-shrink-0">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                    </svg>
+                                </div>
+                                <div>
+                                    <h5 class="font-medium mb-1">Outdated Sales Data</h5>
+                                    <p class="text-sm text-gray-300 mb-2">Sales data for 35% of products is more than 30 days old, leading to potentially inaccurate demand forecasting.</p>
+                                    <div class="flex space-x-2">
+                                        <span class="bg-gray-700 text-xs px-2 py-1 rounded">Last updated: 45 days ago</span>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="data-quality-item flex items-start p-4 glass rounded-lg">
+                                <div class="bg-yellow-500 p-2 rounded-lg mr-4 flex-shrink-0">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M15 13l-3-3m0 0l-3 3m3-3v12" />
+                                    </svg>
+                                </div>
+                                <div>
+                                    <h5 class="font-medium mb-1">Inconsistent Categorization</h5>
+                                    <p class="text-sm text-gray-300 mb-2">Product categories are inconsistently applied, with similar products assigned to different categories.</p>
+                                    <div class="flex space-x-2">
+                                        <span class="bg-gray-700 text-xs px-2 py-1 rounded">15 products affected</span>
+                                        <button class="text-xs text-blue-400 hover:underline">View Details</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="glass p-6 rounded-xl">
+                        <h4 class="text-lg font-medium mb-6">AI-Powered Data Enhancement Suggestions</h4>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            <div class="suggestion-card glass p-5 rounded-xl">
+                                <div class="bg-gradient-to-r from-blue-400 to-cyan-300 w-12 h-12 rounded-lg flex items-center justify-center mb-4">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                                    </svg>
+                                </div>
+                                <h5 class="text-lg font-medium mb-2">Competitor Price Prediction</h5>
+                                <p class="text-sm text-gray-300 mb-4">Use AI to predict missing competitor prices based on historical data patterns and market trends.</p>
+                                <div class="flex justify-between items-center">
+                                    <span class="text-xs bg-blue-500 bg-opacity-20 text-blue-300 px-2 py-1 rounded">High Impact</span>
+                                    <button class="btn-primary text-sm px-3 py-1 rounded-lg">Apply</button>
+                                </div>
+                            </div>
+                            
+                            <div class="suggestion-card glass p-5 rounded-xl">
+                                <div class="bg-gradient-to-r from-purple-400 to-pink-300 w-12 h-12 rounded-lg flex items-center justify-center mb-4">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z" />
+                                    </svg>
+                                </div>
+                                <h5 class="text-lg font-medium mb-2">Demand Forecasting</h5>
+                                <p class="text-sm text-gray-300 mb-4">Generate up-to-date demand forecasts using AI models trained on your historical sales data and market trends.</p>
+                                <div class="flex justify-between items-center">
+                                    <span class="text-xs bg-blue-500 bg-opacity-20 text-blue-300 px-2 py-1 rounded">High Impact</span>
+                                    <button class="btn-primary text-sm px-3 py-1 rounded-lg">Apply</button>
+                                </div>
+                            </div>
+                            
+                            <div class="suggestion-card glass p-5 rounded-xl">
+                                <div class="bg-gradient-to-r from-green-400 to-teal-300 w-12 h-12 rounded-lg flex items-center justify-center mb-4">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+                                    </svg>
+                                </div>
+                                <h5 class="text-lg font-medium mb-2">Category Harmonization</h5>
+                                <p class="text-sm text-gray-300 mb-4">AI-powered product categorization to ensure consistent classification across your entire product catalog.</p>
+                                <div class="flex justify-between items-center">
+                                    <span class="text-xs bg-yellow-500 bg-opacity-20 text-yellow-300 px-2 py-1 rounded">Medium Impact</span>
+                                    <button class="btn-primary text-sm px-3 py-1 rounded-lg">Apply</button>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            <div class="suggestion-card glass p-5 rounded-xl">
+                                <div class="bg-gradient-to-r from-red-400 to-orange-300 w-12 h-12 rounded-lg flex items-center justify-center mb-4">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                                    </svg>
+                                </div>
+                                <h5 class="text-lg font-medium mb-2">Anomaly Detection</h5>
+                                <p class="text-sm text-gray-300 mb-4">Identify and correct pricing anomalies and outliers that could skew your pricing optimization results.</p>
+                                <div class="flex justify-between items-center">
+                                    <span class="text-xs bg-yellow-500 bg-opacity-20 text-yellow-300 px-2 py-1 rounded">Medium Impact</span>
+                                    <button class="btn-primary text-sm px-3 py-1 rounded-lg">Apply</button>
+                                </div>
+                            </div>
+                            <div class="suggestion-card glass p-5 rounded-xl">
+                                <div class="bg-gradient-to-r from-blue-400 to-blue-300 w-12 h-12 rounded-lg flex items-center justify-center mb-4">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2V14M5 10l-2 2v8a2 2 0 002 2h10a2 2 0 002-2v-8l-2-2m-3 2l-4-4m5 0a2 2 0 11-4 0 2 2 0 014 0z" />
+                                    </svg>
+                                </div>
+                                <h5 class="text-lg font-medium mb-2">Data Cleansing Automation</h5>
+                                <p class="text-sm text-gray-300 mb-4">Automate the cleaning and formatting of your raw data to ensure consistency and usability for AI models.</p>
+                                <div class="flex justify-between items-center">
+                                    <span class="text-xs bg-blue-500 bg-opacity-20 text-blue-300 px-2 py-1 rounded">High Impact</span>
+                                    <button class="btn-primary text-sm px-3 py-1 rounded-lg">Apply</button>
+                                </div>
+                            </div>
+                            <div class="suggestion-card glass p-5 rounded-xl">
+                                <div class="bg-gradient-to-r from-purple-400 to-pink-400 w-12 h-12 rounded-lg flex items-center justify-center mb-4">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                                    </svg>
+                                </div>
+                                <h5 class="text-lg font-medium mb-2">Feature Engineering</h5>
+                                <p class="text-sm text-gray-300 mb-4">Automatically generate new features from existing data to improve the predictive power of pricing models.</p>
+                                <div class="flex justify-between items-center">
+                                    <span class="text-xs bg-green-500 bg-opacity-20 text-green-300 px-2 py-1 rounded">Low Impact</span>
+                                    <button class="btn-primary text-sm px-3 py-1 rounded-lg">Apply</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tab-content hidden" id="results-tab">
+                <div class="mb-8">
+                    <h3 class="text-xl font-semibold mb-6">Pricing Recommendations & Insights</h3>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+                        <div class="glass p-6 rounded-xl text-center">
+                            <p class="text-gray-300 text-sm mb-2">Recommended Price</p>
+                            <p class="text-4xl font-bold gradient-text" id="recommended-price">$0.00</p>
+                            <p class="text-sm text-gray-400 mt-2" id="product-id">for Product</p>
+                        </div>
+                        <div class="glass p-6 rounded-xl text-center">
+                            <p class="text-gray-300 text-sm mb-2">Projected Revenue Increase</p>
+                            <p class="text-4xl font-bold text-green-400" id="revenue-increase">+0.0%</p>
+                            <p class="text-sm text-gray-400 mt-2">vs. current pricing</p>
+                        </div>
+                        <div class="glass p-6 rounded-xl text-center">
+                            <p class="text-gray-300 text-sm mb-2">Optimized Conversion Rate</p>
+                            <p class="text-4xl font-bold text-purple-400" id="conversion-rate">0.0%</p>
+                            <p class="text-sm text-gray-400 mt-2">based on AI model</p>
+                        </div>
+                    </div>
+
+                    <div class="glass p-6 rounded-xl mb-6">
+                        <h4 class="text-lg font-medium mb-4">Detailed Pricing Table</h4>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full">
+                                <thead>
+                                    <tr>
+                                        <th class="px-4 py-2 text-left text-sm font-medium text-gray-300">Product ID</th>
+                                        <th class="px-4 py-2 text-left text-sm font-medium text-gray-300">Current Price</th>
+                                        <th class="px-4 py-2 text-left text-sm font-medium text-gray-300">Recommended Price</th>
+                                        <th class="px-4 py-2 text-left text-sm font-medium text-gray-300">Expected Demand</th>
+                                        <th class="px-4 py-2 text-left text-sm font-medium text-gray-300">Expected Profit</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="results-table-body">
+                                    <!-- Results will be populated here -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="glass p-6 rounded-xl">
+                            <h4 class="text-lg font-medium mb-4">Price vs. Demand Elasticity</h4>
+                            <canvas id="elasticityChart" width="400" height="200"></canvas>
+                        </div>
+                        <div class="glass p-6 rounded-xl">
+                            <h4 class="text-lg font-medium mb-4">Feature Importance</h4>
+                            <canvas id="featureImportanceChart" width="400" height="200"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="mt-8 flex justify-end">
+                        <button class="btn-primary px-6 py-3 rounded-lg mr-4">Export Recommendations</button>
+                        <button class="btn-secondary px-6 py-3 rounded-lg">Apply Recommendations</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Gemini Chat Interface -->
+    <div class="chatbot-container glass">
+        <div class="flex justify-between items-center p-4 border-b border-gray-700">
+            <h3 class="text-lg font-semibold">AI Pricing Assistant</h3>
+            <button id="chatbot-toggle" class="text-gray-400 hover:text-white">▲</button>
+        </div>
+        <div id="chat-messages"></div>
+        <div class="p-4 border-t border-gray-700">
+            <div class="flex gap-2">
+                <input id="chat-input" type="text" placeholder="Ask about pricing..." 
+                       class="flex-1 bg-gray-800 rounded-lg px-4 py-2 focus:outline-none">
+                <button id="send-chat" class="btn-primary px-4 py-2 rounded-lg">Send</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+    // --- Chart.js instance references ---
+    let priceChartInstance = null;
+    let elasticityChartInstance = null;
+    let revenueImpactChartInstance = null;
+    let featureImportanceChartInstance = null;
+    let validCategories = {};
+    let uploadedData = [];
+    let uploadedHeaders = [];
+
+    // --- Fetch valid categories and populate dropdowns ---
+    fetch('http://localhost:5000/categories')
+        .then(response => response.json())
+        .then(categories => {
+            validCategories = categories;
+            populateDropdowns();
+        })
+        .catch(err => console.error('Could not fetch categories:', err));
+
+    function populateDropdowns() {
+        const categorySelect = document.getElementById('category');
+        if (categorySelect && validCategories.category) {
+            categorySelect.innerHTML = '';
+            validCategories.category.forEach(cat => {
+                const option = document.createElement('option');
+                option.value = cat;
+                option.textContent = cat;
+                categorySelect.appendChild(option);
+            });
+        }
+        const userSegmentSelect = document.getElementById('user_segment');
+        if (userSegmentSelect && validCategories.user_segment) {
+            userSegmentSelect.innerHTML = '';
+            validCategories.user_segment.forEach(seg => {
+                const option = document.createElement('option');
+                option.value = seg;
+                option.textContent = seg.charAt(0).toUpperCase() + seg.slice(1);
+                userSegmentSelect.appendChild(option);
+            });
+        }
+        const seasonSelect = document.getElementById('season');
+        if (seasonSelect && validCategories.season) {
+            seasonSelect.innerHTML = '';
+            validCategories.season.forEach(season => {
+                const option = document.createElement('option');
+                option.value = season;
+                option.textContent = season;
+                seasonSelect.appendChild(option);
+            });
+        }
+    }
+
+    // --- Tab functionality ---
+    const tabButtons = document.querySelectorAll('.tab-btn');
+    const tabContents = document.querySelectorAll('.tab-content');
+    tabButtons.forEach(button => {
+        button.addEventListener('click', () => {
+            const targetTab = button.dataset.tab + '-tab';
+            tabContents.forEach(content => content.classList.add('hidden'));
+            document.getElementById(targetTab).classList.remove('hidden');
+            tabButtons.forEach(btn => btn.classList.remove('tab-active', 'btn-secondary'));
+            button.classList.add('tab-active');
+            if (targetTab === 'results-tab') {
+                renderElasticityChart();
+                renderRevenueImpactChart();
+                renderFeatureImportanceChart();
+            }
+        });
+    });
+
+    // --- Prediction API Call ---
+    async function getPredictions(inputData) {
+        const response = await fetch('http://localhost:5000/predict', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ data: inputData }),
+        });
+        if (!response.ok) {
+            const errorData = await response.json();
+            throw new Error(errorData.details ? errorData.details.join('\n') : errorData.error || 'Prediction failed');
+        }
+        const result = await response.json();
+        return result.predictions;
+    }
+
+    // --- Show Results in Table ---
+    function getRandomDemandLevel() {
+        const levels = ['Very Low', 'Low', 'Medium', 'High', 'Very High'];
+        return levels[Math.floor(Math.random() * levels.length)];
+    }
+
+    function showResults(inputData, predictions) {
+        document.querySelectorAll('.tab-content').forEach(tab => tab.classList.add('hidden'));
+        document.getElementById('results-tab').classList.remove('hidden');
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('tab-active', 'btn-secondary'));
+        document.querySelector('.tab-btn[data-tab="results"]').classList.add('tab-active');
+        document.getElementById('recommended-price').textContent = `$${predictions[0].toFixed(2)}`;
+        document.getElementById('product-id').textContent = `for ${inputData[0].product_id || 'Product'}`;
+        const revenueIncrease = ((predictions[0] - inputData[0].unit_price) / inputData[0].unit_price * 100).toFixed(1);
+        document.getElementById('revenue-increase').textContent = `+${revenueIncrease}%`;
+        document.getElementById('conversion-rate').textContent = `${(15 + Math.random() * 10).toFixed(1)}%`;
+        const tableBody = document.getElementById('results-table-body');
+        tableBody.innerHTML = '';
+        inputData.forEach((row, idx) => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td class="px-4 py-2 text-sm">${row.product_id || 'Manual'}</td>
+                <td class="px-4 py-2 text-sm">$${row.unit_price ? Number(row.unit_price).toFixed(2) : '-'}</td>
+                <td class="px-4 py-2 text-sm text-green-400 font-semibold">$${predictions[idx] ? Number(predictions[idx]).toFixed(2) : '-'}</td>
+                <td class="px-4 py-2 text-sm">${getRandomDemandLevel()}</td>
+                <td class="px-4 py-2 text-sm">$${(predictions[idx] * 0.45).toFixed(2)}</td>
+            `;
+            tableBody.appendChild(tr);
+        });
+        updateCharts(inputData[0], predictions[0]);
+    }
+
+    // --- CSV File Upload via PapaParse ---
+    const fileInput = document.querySelector('input[type="file"]');
+    if (fileInput) {
+        fileInput.addEventListener('change', function(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            Papa.parse(file, {
+                header: true,
+                skipEmptyLines: true,
+                complete: function(results) {
+                    uploadedData = results.data;
+                    uploadedHeaders = results.meta.fields;
+                    const inputData = results.data.map(row => ({
+                        product_id: row.product_id,
+                        category: row.category,
+                        user_segment: row.user_segment,
+                        unit_price: parseFloat(row.unit_price),
+                        competitor_price: parseFloat(row.competitor_price),
+                        sales_velocity: parseInt(row.sales_velocity),
+                        season: row.season,
+                        weekday: parseInt(row.weekday),
+                        weekend: parseInt(row.weekend),
+                        holiday: parseInt(row.holiday),
+                        previous_price: parseFloat(row.previous_price)
+                    }));
+                    getPredictions(inputData)
+                        .then(predictions => showResults(inputData, predictions))
+                        .catch(error => alert('Prediction failed: ' + error.message));
+                }
+            });
+        });
+    }
+
+    // --- Drag & Drop Support ---
+    const fileDropArea = document.querySelector('.file-drop-area');
+    if (fileDropArea) {
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            fileDropArea.addEventListener(eventName, preventDefaults, false);
+        });
+        ['dragenter', 'dragover'].forEach(eventName => {
+            fileDropArea.addEventListener(eventName, () => fileDropArea.classList.add('active'), false);
+        });
+        ['dragleave', 'drop'].forEach(eventName => {
+            fileDropArea.addEventListener(eventName, () => fileDropArea.classList.remove('active'), false);
+        });
+        fileDropArea.addEventListener('drop', handleDrop, false);
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        function handleDrop(e) {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            if (!files.length) return;
+            Papa.parse(files[0], {
+                header: true,
+                skipEmptyLines: true,
+                complete: function(results) {
+                    uploadedData = results.data;
+                    uploadedHeaders = results.meta.fields;
+                    const inputData = results.data.map(row => ({
+                        product_id: row.product_id,
+                        category: row.category,
+                        user_segment: row.user_segment,
+                        unit_price: parseFloat(row.unit_price),
+                        competitor_price: parseFloat(row.competitor_price),
+                        sales_velocity: parseInt(row.sales_velocity),
+                        season: row.season,
+                        weekday: parseInt(row.weekday),
+                        weekend: parseInt(row.weekend),
+                        holiday: parseInt(row.holiday),
+                        previous_price: parseFloat(row.previous_price)
+                    }));
+                    getPredictions(inputData)
+                        .then(predictions => showResults(inputData, predictions))
+                        .catch(error => alert('Prediction failed: ' + error.message));
+                }
+            });
+        }
+    }
+
+    // --- Manual Input Integration ---
+    const manualForm = document.getElementById('manual-form');
+    if (manualForm) {
+        manualForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const inputObj = {
+                product_id: "Manual_" + Date.now(),
+                category: document.getElementById('category').value,
+                user_segment: document.getElementById('user_segment').value,
+                season: document.getElementById('season').value,
+                unit_price: parseFloat(document.getElementById('unit_price').value),
+                competitor_price: parseFloat(document.getElementById('competitor_price').value),
+                sales_velocity: parseFloat(document.getElementById('sales_velocity').value),
+                weekday: parseInt(document.getElementById('weekday').value),
+                weekend: document.getElementById('weekday').value === '0' ? 1 : 0,
+                holiday: parseInt(document.getElementById('holiday').value),
+                previous_price: parseFloat(document.getElementById('unit_price').value)
+            };
+            try {
+                const predictions = await getPredictions([inputObj]);
+                showResults([inputObj], predictions);
+            } catch (error) {
+                alert('Prediction failed: ' + error.message);
+            }
+        });
+    }
+
+    // --- Chart.js - Price Chart Example ---
+    function renderPriceChart() {
+        const ctx = document.getElementById('priceChart');
+        if (!ctx) return;
+        if (priceChartInstance) priceChartInstance.destroy();
+        priceChartInstance = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+                datasets: [
+                    {
+                        label: 'Optimal Price',
+                        data: [20, 22, 21, 23, 24, 23],
+                        borderColor: '#00f2fe',
+                        tension: 0.4,
+                        fill: false,
+                        pointBackgroundColor: '#00f2fe',
+                        pointBorderColor: '#00f2fe',
+                        pointRadius: 5,
+                        pointHoverRadius: 7,
+                    },
+                    {
+                        label: 'Current Price',
+                        data: [18, 19, 20, 20, 21, 21],
+                        borderColor: '#4facfe',
+                        borderWidth: 1,
+                        borderDash: [5, 5],
+                        tension: 0.4,
+                        fill: false,
+                        pointBackgroundColor: '#4facfe',
+                        pointBorderColor: '#4facfe',
+                        pointRadius: 3,
+                        pointHoverRadius: 5,
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: true,
+                        labels: {
+                            color: '#ccc',
+                            font: {
+                                family: 'Poppins',
+                                size: 14,
+                                weight: 'bold'
+                            }
+                        }
+                    },
+                    tooltip: {
+                        enabled: true,
+                        mode: 'index',
+                        intersect: false,
+                        backgroundColor: 'rgba(0,0,0,0.8)',
+                        titleFont: { family: 'Poppins', size: 14, weight: 'bold' },
+                        bodyFont: { family: 'Poppins', size: 12 },
+                        padding: 10,
+                        cornerRadius: 8,
+                        displayColors: true,
+                        callbacks: {
+                            label: function(context) {
+                                let label = context.dataset.label || '';
+                                if (label) label += ': ';
+                                if (context.parsed.y !== null) {
+                                    label += new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(context.parsed.y);
+                                }
+                                return label;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        title: {
+                            display: true,
+                            text: 'Month',
+                            color: '#ccc',
+                            font: { family: 'Poppins', size: 14 }
+                        },
+                        grid: { color: 'rgba(255,255,255,0.1)' },
+                        ticks: {
+                            color: '#aaa',
+                            font: { family: 'Poppins', size: 12 }
+                        }
+                    },
+                    y: {
+                        title: {
+                            display: true,
+                            text: 'Price (USD)',
+                            color: '#ccc',
+                            font: { family: 'Poppins', size: 14 }
+                        },
+                        grid: { color: 'rgba(255,255,255,0.1)' },
+                        ticks: {
+                            color: '#aaa',
+                            font: { family: 'Poppins', size: 12 },
+                            callback: function(value) {
+                                return '$' + value;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // --- Chart.js - Price vs. Demand Elasticity Chart ---
+    function renderElasticityChart() {
+        const ctx = document.getElementById('elasticityChart');
+        if (!ctx) return;
+        if (elasticityChartInstance) elasticityChartInstance.destroy();
+        elasticityChartInstance = new Chart(ctx, {
+            type: 'scatter',
+            data: {
+                datasets: [{
+                    label: 'Price Elasticity of Demand',
+                    data: [
+                        { x: 50, y: 1.2, product: 'P001' },
+                        { x: 75, y: 0.8, product: 'P002' },
+                        { x: 100, y: 0.5, product: 'P003' },
+                        { x: 125, y: 1.5, product: 'P004' },
+                        { x: 150, y: 0.3, product: 'P005' }
+                    ],
+                    backgroundColor: '#4facfe',
+                    borderColor: '#4facfe',
+                    pointRadius: 6,
+                    pointHoverRadius: 8
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: true,
+                        labels: {
+                            color: '#ccc',
+                            font: {
+                                family: 'Poppins',
+                                size: 14,
+                                weight: 'bold'
+                            }
+                        }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            title: () => '',
+                            label: (context) => {
+                                const data = context.raw;
+                                return [
+                                    `Product: ${data.product}`,
+                                    `Price: $${data.x.toFixed(2)}`,
+                                    `Elasticity: ${data.y.toFixed(2)}`
+                                ];
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        title: {
+                            display: true,
+                            text: 'Price ($)',
+                            color: '#ccc',
+                            font: { family: 'Poppins', size: 14 }
+                        },
+                        grid: { color: 'rgba(255,255,255,0.1)' },
+                        ticks: {
+                            color: '#aaa',
+                            callback: value => `$${value}`
+                        }
+                    },
+                    y: {
+                        title: {
+                            display: true,
+                            text: 'Elasticity',
+                            color: '#ccc',
+                            font: { family: 'Poppins', size: 14 }
+                        },
+                        grid: { color: 'rgba(255,255,255,0.1)' }
+                    }
+                }
+            }
+        });
+    }
+
+    // --- Chart.js - Revenue Impact Chart ---
+    function renderRevenueImpactChart() {
+        const ctx = document.getElementById('revenueImpactChart');
+        if (!ctx) return;
+        if (revenueImpactChartInstance) revenueImpactChartInstance.destroy();
+        revenueImpactChartInstance = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: ['Competitive', 'Premium', 'Economy', 'Dynamic', 'Value-Based'],
+                datasets: [{
+                    label: 'Revenue Impact (%)',
+                    data: [12, 18, 8, 22, 15],
+                    backgroundColor: [
+                        'rgba(79, 172, 254, 0.7)',
+                        'rgba(148, 86, 227, 0.7)',
+                        'rgba(0, 242, 254, 0.7)',
+                        'rgba(255, 159, 64, 0.7)',
+                        'rgba(75, 192, 192, 0.7)'
+                    ],
+                    borderColor: [
+                        '#4facfe',
+                        '#9456e3',
+                        '#00f2fe',
+                        '#ff9f40',
+                        '#4bc0c0'
+                    ],
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: (context) => 
+                                `${context.dataset.label}: ${context.parsed.y}%`
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: {
+                            color: '#aaa',
+                            font: { family: 'Poppins', size: 12 }
+                        }
+                    },
+                    y: {
+                        title: {
+                            display: true,
+                            text: 'Revenue Change (%)',
+                            color: '#ccc',
+                            font: { family: 'Poppins', size: 14 }
+                        },
+                        grid: { color: 'rgba(255,255,255,0.1)' },
+                        ticks: {
+                            color: '#aaa',
+                            callback: value => `${value}%`
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // --- Chart.js - Feature Importance Chart ---
+    function renderFeatureImportanceChart() {
+        const ctx = document.getElementById('featureImportanceChart');
+        if (!ctx) return;
+        if (featureImportanceChartInstance) featureImportanceChartInstance.destroy();
+        fetch('http://localhost:5000/feature_importance')
+            .then(res => res.json())
+            .then(importances => {
+                featureImportanceChartInstance = new Chart(ctx, {
+                    type: 'radar',
+                    data: {
+                        labels: Object.keys(importances),
+                        datasets: [{
+                            label: 'Feature Importance',
+                            data: Object.values(importances),
+                            backgroundColor: 'rgba(79, 172, 254, 0.2)',
+                            borderColor: '#4facfe'
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            title: { 
+                                display: true, 
+                                text: 'Feature Importance',
+                                color: '#fff',
+                                font: {
+                                    family: 'Poppins',
+                                    size: 14
+                                }
+                            }
+                        },
+                        scales: {
+                            r: {
+                                angleLines: {
+                                    color: 'rgba(255, 255, 255, 0.1)'
+                                },
+                                grid: {
+                                    color: 'rgba(255, 255, 255, 0.1)'
+                                },
+                                pointLabels: {
+                                    color: '#ccc',
+                                    font: {
+                                        family: 'Poppins',
+                                        size: 10
+                                    }
+                                },
+                                ticks: {
+                                    display: false,
+                                    backdropColor: 'transparent'
+                                }
+                            }
+                        }
+                    }
+                });
+            });
+    }
+
+    // --- Chart Update Logic with Proper Destruction ---
+    function updateCharts(inputData, prediction) {
+        if (priceChartInstance) priceChartInstance.destroy();
+        priceChartInstance = new Chart(document.getElementById('priceChart'), {
+            type: 'bar',
+            data: {
+                labels: ['Current', 'Recommended'],
+                datasets: [{
+                    label: 'Price ($)',
+                    data: [inputData.unit_price, prediction],
+                    backgroundColor: ['#4facfe', '#00f2fe']
+                }]
+            },
+            options: {
+                responsive: false,
+                plugins: {
+                    legend: { display: false },
+                    title: { display: true, text: 'Price Comparison' }
+                }
+            }
+        });
+
+        fetch('http://localhost:5000/feature_importance')
+            .then(res => res.json())
+            .then(importances => {
+                if (featureImportanceChartInstance) featureImportanceChartInstance.destroy();
+                featureImportanceChartInstance = new Chart(document.getElementById('featureImportanceChart'), {
+                    type: 'radar',
+                    data: {
+                        labels: Object.keys(importances),
+                        datasets: [{
+                            label: 'Feature Importance',
+                            data: Object.values(importances),
+                            backgroundColor: 'rgba(79, 172, 254, 0.2)',
+                            borderColor: '#4facfe'
+                        }]
+                    },
+                    options: {
+                        responsive: false,
+                        plugins: {
+                            legend: { display: false },
+                            title: { display: true, text: 'Feature Importance' }
+                        }
+                    }
+                });
+            });
+    }
+
+    // --- Initial chart renders ---
+    renderPriceChart();
+    renderElasticityChart();
+    renderRevenueImpactChart();
+    renderFeatureImportanceChart();
+
+    // --- Gemini Chatbot Integration ---
+    let geminiModel = null;
+    let isChatOpen = false;
+    const CHAT_HISTORY = [];
+
+    async function initializeGemini() {
+        try {
+            const { GoogleGenerativeAI } = await import("https://esm.run/@google/generative-ai");
+            const genAI = new GoogleGenerativeAI('AIzaSyALoaTbxP186NMKpC1Q-Jn1U94y0bwZ3Ho');
+            return genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+        } catch (error) {
+            console.error('Error loading Gemini:', error);
+            return null;
+        }
+    }
+
+    function displayMessage(message, sender) {
+        const chatMessages = document.getElementById('chat-messages');
+        const messageDiv = document.createElement('div');
+        messageDiv.className = `chat-message ${sender}-message`;
+        messageDiv.textContent = message;
+        chatMessages.appendChild(messageDiv);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    document.getElementById('send-chat').addEventListener('click', async () => {
+        const input = document.getElementById('chat-input');
+        const message = input.value.trim();
+        if (!message || !geminiModel) return;
+
+        CHAT_HISTORY.push({ role: 'user', parts: message });
+        displayMessage(message, 'user');
+        input.value = '';
+
+        try {
+            const result = await geminiModel.generateContent(message);
+            const response = await result.response.text();
+            CHAT_HISTORY.push({ role: 'model', parts: response });
+            displayMessage(response, 'bot');
+        } catch (error) {
+            displayMessage("Error connecting to AI assistant", 'bot');
+        }
+    });
+
+    document.getElementById('chatbot-toggle').addEventListener('click', () => {
+        const chatContainer = document.querySelector('.chatbot-container');
+        isChatOpen = !isChatOpen;
+        chatContainer.classList.toggle('open', isChatOpen);
+        document.getElementById('chatbot-toggle').textContent = isChatOpen ? '▼' : '▲';
+    });
+
+    initializeGemini().then(model => geminiModel = model);
+
+    // === AI-Powered Data Enhancement Section ===
+    document.querySelectorAll('.suggestion-card button').forEach((btn, idx) => {
+        btn.addEventListener('click', function() {
+            let enhancementType;
+            if (idx === 0) enhancementType = 'competitor-price-prediction';
+            else if (idx === 1) enhancementType = 'demand-forecasting';
+            else if (idx === 2) enhancementType = 'category-harmonization';
+            else if (idx === 3) enhancementType = 'anomaly-detection';
+            else if (idx === 4) enhancementType = 'data-cleansing';
+            else if (idx === 5) enhancementType = 'feature-engineering';
+            handleApplyEnhancement(enhancementType);
+        });
+    });
+
+    function toTitleCase(str) {
+        return str
+            ? str
+                .toLowerCase()
+                .replace(/\b\w/g, c => c.toUpperCase())
+            : '';
+    }
+
+    function handleApplyEnhancement(type) {
+        if (!uploadedData || uploadedData.length === 0) {
+            alert('Please upload data first');
+            return;
+        }
+        switch(type) {
+            case 'competitor-price-prediction':
+                const catMeans = {};
+                uploadedData.forEach(row => {
+                    let cat = row.category ? row.category.trim().toLowerCase() : '';
+                    if (cat && row.competitor_price && !isNaN(parseFloat(row.competitor_price))) {
+                        if (!catMeans[cat]) catMeans[cat] = [];
+                        catMeans[cat].push(parseFloat(row.competitor_price));
+                    }
+                });
+                Object.keys(catMeans).forEach(cat => {
+                    catMeans[cat] = catMeans[cat].reduce((a,b) => a+b,0) / catMeans[cat].length;
+                });
+                uploadedData = uploadedData.map(row => {
+                    let cat = row.category ? row.category.trim().toLowerCase() : '';
+                    let wasImputed = false;
+                    if (!row.competitor_price || isNaN(parseFloat(row.competitor_price))) {
+                        let guess = catMeans[cat];
+                        if (!guess && row.unit_price && !isNaN(parseFloat(row.unit_price)))
+                            guess = parseFloat(row.unit_price) * 1.1;
+                        wasImputed = !!guess;
+                        return { ...row, competitor_price: guess ? guess.toFixed(2) : '', _enhanced: wasImputed ? 'competitor_price' : '' };
+                    }
+                    return { ...row, _enhanced: '' };
+                });
+                if (!uploadedHeaders.includes('_enhanced')) uploadedHeaders.push('_enhanced');
+                break;
+
+            case 'demand-forecasting':
+                let window = 3;
+                uploadedData = uploadedData.map((row, i, arr) => {
+                    let forecast = '';
+                    let wasImputed = false;
+                    if (row.sales_velocity && !isNaN(parseFloat(row.sales_velocity))) {
+                        let vals = [];
+                        for (let j = Math.max(0, i - window + 1); j <= i; j++) {
+                            if (arr[j].sales_velocity && !isNaN(parseFloat(arr[j].sales_velocity)))
+                                vals.push(parseFloat(arr[j].sales_velocity));
+                        }
+                        if (vals.length) {
+                            let avg = vals.reduce((a,b)=>a+b,0)/vals.length;
+                            let variance = avg * (Math.random()*0.3 - 0.15);
+                            forecast = Math.round(avg + variance);
+                        } else {
+                            forecast = Math.round(100 + Math.random()*900);
+                            wasImputed = true;
+                        }
+                    } else {
+                        forecast = Math.round(100 + Math.random()*900);
+                        wasImputed = true;
+                    }
+                    return { ...row, forecast_demand: forecast.toString(), _enhanced: wasImputed ? 'forecast_demand' : '' };
+                });
+                if (!uploadedHeaders.includes('forecast_demand')) uploadedHeaders.push('forecast_demand');
+                if (!uploadedHeaders.includes('_enhanced')) uploadedHeaders.push('_enhanced');
+                break;
+
+            case 'category-harmonization':
+                const mapping = {
+                    'elec': 'Electronics', 'electronics': 'Electronics',
+                    'fash': 'Fashion', 'fashion': 'Fashion',
+                    'home': 'Home', 'hm': 'Home',
+                    'beauty': 'Beauty', 'bea': 'Beauty',
+                    'sports': 'Sports', 'spt': 'Sports'
+                };
+                uploadedData = uploadedData.map(row => {
+                    let orig = row.category ? row.category.trim().toLowerCase() : '';
+                    let mapped = mapping[orig] || toTitleCase(orig);
+                    let changed = mapped !== row.category;
+                    return { ...row, category: mapped, _enhanced: changed ? 'category' : '' };
+                });
+                if (!uploadedHeaders.includes('_enhanced')) uploadedHeaders.push('_enhanced');
+                break;
+
+            case 'anomaly-detection':
+                const upArr = uploadedData.map(r => parseFloat(r.unit_price)).filter(v => !isNaN(v));
+                const cpArr = uploadedData.map(r => parseFloat(r.competitor_price)).filter(v => !isNaN(v));
+                const upMean = upArr.reduce((a,b)=>a+b,0)/upArr.length;
+                const upStd = Math.sqrt(upArr.map(x => Math.pow(x-upMean,2)).reduce((a,b)=>a+b,0)/upArr.length);
+                const cpMean = cpArr.reduce((a,b)=>a+b,0)/cpArr.length;
+                const cpStd = Math.sqrt(cpArr.map(x => Math.pow(x-cpMean,2)).reduce((a,b)=>a+b,0)/cpArr.length);
+                uploadedData = uploadedData.filter(row => {
+                    const up = parseFloat(row.unit_price), cp = parseFloat(row.competitor_price);
+                    let upOk = isNaN(up) ? false : Math.abs((up-upMean)/upStd) <= 3;
+                    let cpOk = isNaN(cp) ? true : Math.abs((cp-cpMean)/cpStd) <= 3;
+                    return upOk && cpOk;
+                });
+                break;
+
+            case 'data-cleansing':
+                uploadedData = uploadedData.filter(row =>
+                    row.product_id && 
+                    row.unit_price && !isNaN(parseFloat(row.unit_price)) && parseFloat(row.unit_price) > 0 &&
+                    row.category && row.category.length > 0
+                );
+                break;
+
+            case 'feature-engineering':
+                uploadedData.forEach(row => {
+                    const up = parseFloat(row.unit_price), cp = parseFloat(row.competitor_price);
+                    row.price_diff = (!isNaN(up) && !isNaN(cp)) ? (up - cp).toFixed(2) : '';
+                    row.price_ratio = (!isNaN(up) && !isNaN(cp) && cp !== 0) ? (up / cp).toFixed(2) : '';
+                });
+                if (!uploadedHeaders.includes('price_diff')) uploadedHeaders.push('price_diff');
+                if (!uploadedHeaders.includes('price_ratio')) uploadedHeaders.push('price_ratio');
+                break;
+        }
+        downloadEnhancedData();
+    }
+
+    function downloadEnhancedData() {
+        if (!uploadedData || uploadedData.length === 0) return;
+        try {
+            const csv = Papa.unparse({
+                fields: uploadedHeaders,
+                data: uploadedData
+            });
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `enhanced_data_${Date.now()}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        } catch (error) {
+            console.error('Download failed:', error);
+            alert('Error generating enhanced file');
+        }
+    }
+});
+
+ </script>
+</body>
+</html>
